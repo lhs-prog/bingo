@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Vocabulary Randomizer</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 800px;
+      margin: 20px auto;
+      padding: 0 16px;
+      background: #f5f7fb;
+    }
+    h1 {
+      text-align: center;
+      color: #1f4788;
+      margin-bottom: 0.5rem;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin: 1rem 0;
+    }
+    button {
+      padding: 8px 16px;
+      font-size: 14px;
+      border-radius: 4px;
+      border: 1px solid #1f4788;
+      background: #1f4788;
+      color: white;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: white;
+      color: #1f4788;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .current-word-box {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      text-align: center;
+      margin-bottom: 1rem;
+    }
+    .label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #666;
+      margin-bottom: 4px;
+    }
+    .current-word {
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .subtext {
+      font-size: 12px;
+      color: #666;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 700px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+    .panel {
+      background: white;
+      border-radius: 8px;
+      padding: 12px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.06);
+    }
+    .panel h2 {
+      font-size: 16px;
+      margin: 0 0 8px;
+      color: #1f4788;
+    }
+    .counter {
+      font-size: 12px;
+      color: #555;
+      margin-bottom: 6px;
+    }
+    .history-list {
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 14px;
+      padding-left: 18px;
+    }
+    .history-list li {
+      margin-bottom: 2px;
+    }
+    .word-list {
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 13px;
+      columns: 2;
+      column-gap: 16px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Vocabulary Randomizer</h1>
+
+  <div class="current-word-box">
+    <div class="label">Current word</div>
+    <div id="currentWord" class="current-word">Press “Next word”</div>
+    <div class="subtext" id="statusText"></div>
+  </div>
+
+  <div class="controls">
+    <button id="nextBtn">Next word</button>
+    <button id="resetBtn" class="secondary">Reset</button>
+  </div>
+
+  <div class="layout">
+    <div class="panel">
+      <h2>History</h2>
+      <div class="counter" id="historyCounter"></div>
+      <ol id="historyList" class="history-list"></ol>
+    </div>
+
+    <div class="panel">
+      <h2>All words</h2>
+      <div class="counter" id="remainingCounter"></div>
+      <div id="allWords" class="word-list"></div>
+    </div>
+  </div>
+
+  <script>
+    // Complete vocabulary list (40 items)
+    const ALL_WORDS = [
+      "action film","comedy","drama","fantasy film","romance","animated film",
+      "plot","ending","script","special effects","scene","actor","character","director",
+      "inspiring","brilliant","disappointing","catchy","entertaining","lovable",
+      "gritty","brave","calm","excellent","fantastic","generous","impressive","modest",
+      "selfless","serious","achieve","attempt","take care of","fight hard for","give up",
+      "respect","speak out","struggle","influence","encourage"
+    ];
+
+    const STORAGE_KEY = "vocab_randomizer_state_v1";
+
+    const currentWordEl = document.getElementById("currentWord");
+    const statusTextEl = document.getElementById("statusText");
+    const historyListEl = document.getElementById("historyList");
+    const historyCounterEl = document.getElementById("historyCounter");
+    const remainingCounterEl = document.getElementById("remainingCounter");
+    const allWordsEl = document.getElementById("allWords");
+    const nextBtn = document.getElementById("nextBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    let state = {
+      remaining: [...ALL_WORDS],
+      history: []
+    };
+
+    function loadState() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed.remaining) && Array.isArray(parsed.history)) {
+            state = parsed;
+          }
+        } catch (e) {
+          console.warn("Could not parse saved state, using defaults.");
+        }
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function shuffleArray(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+    }
+
+    function drawNextWord() {
+      if (state.remaining.length === 0) {
+        statusTextEl.textContent = "All words have been used. Click Reset to start again.";
+        nextBtn.disabled = true;
+        return;
+      }
+
+      const pool = state.remaining;
+      const index = Math.floor(Math.random() * pool.length);
+      const word = pool[index];
+
+      // Remove from remaining
+      pool.splice(index, 1);
+      // Add to history at the front
+      state.history.unshift(word);
+
+      currentWordEl.textContent = word;
+      statusTextEl.textContent = "";
+      saveState();
+      render();
+    }
+
+    function resetState() {
+      state = {
+        remaining: [...ALL_WORDS],
+        history: []
+      };
+      currentWordEl.textContent = "Press “Next word”";
+      statusTextEl.textContent = "";
+      nextBtn.disabled = false;
+      saveState();
+      render();
+    }
+
+    function renderHistory() {
+      historyListEl.innerHTML = "";
+      state.history.forEach((word) => {
+        const li = document.createElement("li");
+        li.textContent = word;
+        historyListEl.appendChild(li);
+      });
+      historyCounterEl.textContent =
+        `Shown: ${state.history.length} / ${ALL_WORDS.length}`;
+    }
+
+    function renderAllWords() {
+      allWordsEl.innerHTML = "";
+      const remainingSet = new Set(state.remaining);
+
+      ALL_WORDS.forEach((word) => {
+        const span = document.createElement("div");
+        span.textContent = word;
+        if (!remainingSet.has(word)) {
+          span.style.color = "#999";
+          span.style.textDecoration = "line-through";
+        }
+        allWordsEl.appendChild(span);
+      });
+
+      remainingCounterEl.textContent =
+        `Remaining: ${state.remaining.length} / ${ALL_WORDS.length}`;
+    }
+
+    function render() {
+      renderHistory();
+      renderAllWords();
+      if (state.remaining.length === 0) {
+        nextBtn.disabled = true;
+        if (!statusTextEl.textContent) {
+          statusTextEl.textContent =
+            "All words have been used. Click Reset to start again.";
+        }
+      } else {
+        nextBtn.disabled = false;
+      }
+    }
+
+    // Event listeners
+    nextBtn.addEventListener("click", drawNextWord);
+    resetBtn.addEventListener("click", resetState);
+
+    // Initial load
+    loadState();
+    render();
+  </script>
+</body>
+</html>
